@@ -3,5 +3,5 @@
 // sb_secret_ veya service_role anahtari ASLA yazmayin.
 window.FOURM_CONFIG = Object.freeze({
   url: 'https://ztnlrvibrqbiilqfcltp.supabase.co',
-  key: 'BURAYA_SUPABASE_PUBLISHABLE_KEY_YAPISTIR'
+  key: 'sb_publishable_UaKKmC-imt2xv4ZP7KLFHg_ro4s04C2'
 });
