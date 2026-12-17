@@ -166,14 +166,14 @@ async function gatewayLogin(event){
 async function gatewayLogout(){
  const previous=cloudSession?.access_token;
  if(previous&&cloud)try{await cloudFetch('/auth/v1/logout',{method:'POST'},true,false)}catch(e){console.warn('Sunucu çıkış bildirimi:',e.message)}
- cloudSession=null;cloudUser=null;isCariAdmin=false;sessionStorage.removeItem(CLOUD_SESSION);el('cloudPassword').value='';el('gatewayPassword').value='';showGateway('Oturum kapatıldı.');
+ cloudSession=null;cloudUser=null;isCariAdmin=false;sessionStorage.removeItem(CLOUD_SESSION);if(el('cloudPassword'))el('cloudPassword').value='';el('gatewayPassword').value='';showGateway('Oturum kapatıldı.');
 }
 async function init(){
  // Cloud-only: never create or open local IndexedDB.
  
  cloud=validCloudConfig();showGateway();
  if(!cloud)return;
- el('cloudUrl').value=cloud.url;el('cloudKey').value=cloud.key;
+ // Baglanti config.js uzerinden okunur; eski ayar alanlari artik yok.
  try{
   cloudSession=JSON.parse(sessionStorage.getItem(CLOUD_SESSION)||'null');if(!cloudSession?.access_token)return;
   cloudUser=await cloudFetch('/auth/v1/user');
