@@ -20,28 +20,36 @@ function renderNav(){const labels={dashboard:'▦ Genel Bakış',records:'▤ İ
 function showPage(p){if(!available().includes(p))return;page=p;history.replaceState(null,'','#'+p);document.querySelectorAll('#nav button').forEach(n=>n.classList.toggle('active',n.dataset.page===p));el('title').textContent={dashboard:'Genel Bakış',records:'İş Kayıtları'}[p];el('subtitle').textContent=account.customer_name+' · Salt okunur erişim';render()}
 function status(r){const stages={wait:['Fatura Bekliyor','warn'],added:['Fatura Sisteme Eklendi','added'],processed:['Fatura İşlendi','processed'],paid:['Fatura Ödendi','ok'],done:['Fatura Sisteme Eklendi','added']};const [label,cls]=stages[r.status]||stages.wait;return `<span class="pill ${cls}">${label}</span>`}
 function gross(r){return (Number(r.amount)||0)+(r.vatAmount==null?(Number(r.amount)||0)*.2:Number(r.vatAmount)||0)}
-function table(rows){return rows.length?`<div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Yapılan İş</th><th>KDV Hariç</th><th>KDV</th><th>Toplam</th><th>Fatura Numarası</th><th>Fatura Durumu</th><th>Belgeler</th></tr></thead><tbody>${rows.map(r=>{const wb=(r.waybills||[]).length,inv=(r.invoices||[]).length,count=wb+inv;return `<tr><td>${date(r.date)}</td><td><b>${h(r.job)}</b><div class="muted">${h(r.notes||'')}</div></td><td>${r.amount==null?'—':money(r.amount)}</td><td>${r.amount==null?'—':money(r.vatAmount??r.amount*.2)}</td><td><b>${r.amount==null?'—':money(gross(r))}</b></td><td><span class="invoice-number">${r.invoiceNo?h(r.invoiceNo):'<span class="muted">—</span>'}</span></td><td>${status(r)}</td><td>${account?.can_documents&&count?`<button type="button" class="document-button" data-work-id="${h(r.id)}" aria-label="${count} belgeyi görüntüle">▤ ${count} belge <span aria-hidden="true">›</span></button>`:count?`${count} belge`:'<span class="muted">Belge yok</span>'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Henüz sizinle paylaşılmış iş kaydı yok. Yönetici, iş kaydını Cari Hesap alanından hesabınıza bağlamalıdır.</div>'}
+function docCell(r,kind,count){
+ if(!count)return '<span class="muted">—</span>';
+ if(!account?.can_documents)return '<span class="muted">'+count+' belge</span>';
+ const label=kind==='waybill'?'irsaliye':'fatura';
+ return `<button type="button" class="document-button" data-work-id="${h(r.id)}" data-doc-kind="${kind}" aria-label="${count} ${label} belgesini görüntüle">▤ ${count} belge <span aria-hidden="true">›</span></button>`;
+}
+function table(rows){return rows.length?`<div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Yapılan İş</th><th>KDV Hariç</th><th>KDV</th><th>Toplam</th><th>Fatura Numarası</th><th>Fatura Durumu</th><th>İrsaliye</th><th>Fatura Belgesi</th></tr></thead><tbody>${rows.map(r=>{const wb=(r.waybills||[]).length,inv=(r.invoices||[]).length;return `<tr><td>${date(r.date)}</td><td><b>${h(r.job)}</b><div class="muted">${h(r.notes||'')}</div></td><td>${r.amount==null?'—':money(r.amount)}</td><td>${r.amount==null?'—':money(r.vatAmount??r.amount*.2)}</td><td><b>${r.amount==null?'—':money(gross(r))}</b></td><td><span class="invoice-number">${r.invoiceNo?h(r.invoiceNo):'<span class="muted">—</span>'}</span></td><td>${status(r)}</td><td>${docCell(r,'waybill',wb)}</td><td>${docCell(r,'invoice',inv)}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Henüz sizinle paylaşılmış iş kaydı yok. Yönetici, iş kaydını Cari Hesap alanından hesabınıza bağlamalıdır.</div>'}
 
 function docs(){return works.flatMap(r=>[...(r.waybills||[]).map(x=>({...x,kind:'İrsaliye',work:r})),...(r.invoices||[]).map(x=>({...x,kind:'Fatura',work:r}))])}
 function render(){if(page==='dashboard'){const wait=works.filter(x=>!['added','processed','paid','done'].includes(x.status));el('content').innerHTML=`<div class="cards"><div class="card stat"><small>Toplam İş</small><b>${works.length}</b></div><div class="card stat"><small>Fatura Bekleyen</small><b>${wait.length}</b></div><div class="card stat"><small>İş Tutarı (KDV Hariç)</small><b>${money(works.reduce((s,r)=>s+(+r.amount||0),0))}</b></div><div class="card stat"><small>KDV Dahil Toplam</small><b>${money(works.reduce((s,r)=>s+(r.amount==null?0:gross(r)),0))}</b></div></div><section class="card"><h2 class="section-title">Son İşler</h2>${table(works.slice(0,10))}</section>`}else if(page==='records'){el('content').innerHTML=`<section class="card"><div class="filter"><h2 class="section-title">İş Kayıtları (${works.length})</h2><input class="input" id="search" placeholder="İş veya tarih ara..." oninput="filterWorks()"></div><div id="workList">${table(works)}</div></section>`}}
-function openWorkDocuments(id){
+function openWorkDocuments(id,kind){
  if(!account?.can_documents)return;
+ if(kind!=='waybill'&&kind!=='invoice')return;
  const work=works.find(r=>String(r.id)===String(id));if(!work)return;
- const files=[...(work.waybills||[]).map(f=>({...f,kind:'İrsaliye'})),...(work.invoices||[]).map(f=>({...f,kind:'Fatura'}))];
+ const label=kind==='waybill'?'İrsaliye Belgeleri':'Fatura Belgeleri';
+ const files=(kind==='waybill'?work.waybills:work.invoices)||[];
  const back=el('workDocsBack'),box=el('workDocsList');
- el('workDocsTitle').textContent=work.job||'İşe Ait Belgeler';
- el('workDocsSubtitle').textContent=date(work.date)+' · '+files.length+' belge';
+ el('workDocsTitle').textContent=label;
+ el('workDocsSubtitle').textContent=(work.job||'İş kaydı')+' · '+date(work.date)+' · '+files.length+' belge';
  box.replaceChildren();
  for(const file of files){
   const row=document.createElement('div');row.className='doc';
-  const info=document.createElement('div');const name=document.createElement('b');name.textContent=file.name||'Belge';const kind=document.createElement('div');kind.className='muted';kind.textContent=file.kind;info.append(name,kind);
+  const info=document.createElement('div');const name=document.createElement('b');name.textContent=file.name||'Belge';const type=document.createElement('div');type.className='muted';type.textContent=kind==='waybill'?'İrsaliye':'Fatura Belgesi';info.append(name,type);
   const btn=document.createElement('button');btn.type='button';btn.className='btn primary';btn.textContent='Görüntüle';btn.addEventListener('click',()=>openDocument(file.id));
   row.append(info,btn);box.append(row);
  }
  back.classList.remove('hide');
 }
 function closeWorkDocuments(){el('workDocsBack').classList.add('hide');}
-document.addEventListener('click',e=>{const btn=e.target.closest('[data-work-id]');if(btn)openWorkDocuments(btn.dataset.workId);});
+document.addEventListener('click',e=>{const btn=e.target.closest('[data-work-id][data-doc-kind]');if(btn)openWorkDocuments(btn.dataset.workId,btn.dataset.docKind);});
 
 function filterWorks(){const q=el('search').value.toLocaleLowerCase('tr-TR');el('workList').innerHTML=table(works.filter(r=>[r.job,r.date,r.invoiceNo].some(v=>String(v||'').toLocaleLowerCase('tr-TR').includes(q))))}
 async function openDocument(id){let f=docs().find(x=>x.id===id);if(!f)return;try{const blob=await api('/storage/v1/object/4minoglu-documents/'+f.work._owner+'/'+f.id);closeView();selectedFile={name:f.name,blob,url:URL.createObjectURL(blob)};el('viewName').textContent=f.name;const area=el('viewBody');area.replaceChildren();const node=document.createElement(f.type==='application/pdf'?'iframe':'img');node.src=selectedFile.url;area.appendChild(node);el('viewBack').classList.remove('hide')}catch(e){alert('Belge açılamadı: '+e.message)}}
