@@ -152,7 +152,7 @@ function openWorkDocuments(id,kind){
  for(const file of files){
   const row=document.createElement('div');row.className='doc';
   const info=document.createElement('div');const name=document.createElement('b');name.textContent=file.name||'Belge';const type=document.createElement('div');type.className='muted';type.textContent=kind==='waybill'?'İrsaliye':'Fatura Belgesi';info.append(name,type);
-  const btn=document.createElement('button');btn.type='button';btn.className='btn primary';btn.textContent='Görüntüle';btn.addEventListener('click',()=>openDocument(file.id));
+  const btn=document.createElement('button');btn.type='button';btn.className='btn primary';btn.textContent='Görüntüle';btn.dataset.fileId=String(file.id);btn.addEventListener('click',()=>openDocument(file.id));
   row.append(info,btn);box.append(row);
  }
  back.classList.remove('hide');
@@ -161,7 +161,33 @@ function closeWorkDocuments(){el('workDocsBack').classList.add('hide');}
 document.addEventListener('click',e=>{const btn=e.target.closest('[data-work-id][data-doc-kind]');if(btn)openWorkDocuments(btn.dataset.workId,btn.dataset.docKind);});
 
 function filterWorks(){const q=el('search').value.toLocaleLowerCase('tr-TR');el('workList').innerHTML=table(works.filter(r=>[r.job,r.date,r.invoiceNo].some(v=>String(v||'').toLocaleLowerCase('tr-TR').includes(q))))}
-async function openDocument(id){let f=docs().find(x=>x.id===id);if(!f)return;try{const blob=await api('/storage/v1/object/4minoglu-documents/'+f.work._owner+'/'+f.id);closeView();selectedFile={name:f.name,blob,url:URL.createObjectURL(blob)};el('viewName').textContent=f.name;const area=el('viewBody');area.replaceChildren();const node=document.createElement(f.type==='application/pdf'?'iframe':'img');node.src=selectedFile.url;area.appendChild(node);el('viewBack').classList.remove('hide')}catch(e){alert('Belge açılamadı: '+e.message)}}
+async function openDocument(id){
+  // v46: Dosya kaydını, kullanıcının RLS ile erişebildiği iş kaydından bul.
+  // Önceki sürümde tanımlanmamış docs() fonksiyonu butonu sessizce bozuyordu.
+  const work=works.find(r=>[...(r.waybills||[]),...(r.invoices||[])].some(file=>String(file.id)===String(id)));
+  const file=work&&[...(work.waybills||[]),...(work.invoices||[])].find(f=>String(f.id)===String(id));
+  if(!file||!work?._owner){alert('Belge kaydı bulunamadı. Sayfayı yenileyip tekrar deneyin.');return;}
+  const buttons=[...el('workDocsList').querySelectorAll('button')];
+  const button=buttons.find(b=>b.dataset.fileId===String(id));
+  if(button){button.disabled=true;button.textContent='Açılıyor…';}
+  try{
+    const blob=await api('/storage/v1/object/4minoglu-documents/'+encodeURIComponent(work._owner)+'/'+encodeURIComponent(file.id));
+    closeView();
+    selectedFile={name:file.name||'Belge',blob,url:URL.createObjectURL(blob)};
+    el('viewName').textContent=selectedFile.name;
+    const area=el('viewBody');area.replaceChildren();
+    const mime=(file.type||blob.type||'').toLowerCase();
+    if(mime==='application/pdf'||String(file.name||'').toLowerCase().endsWith('.pdf')){
+      const frame=document.createElement('iframe');frame.src=selectedFile.url;frame.title=selectedFile.name;area.appendChild(frame);
+    }else if(mime.startsWith('image/')||/\.(png|jpe?g|webp|gif)$/i.test(file.name||'')){
+      const img=document.createElement('img');img.src=selectedFile.url;img.alt=selectedFile.name;area.appendChild(img);
+    }else{
+      const note=document.createElement('p');note.textContent='Bu dosya türü önizlenemiyor. İndir düğmesini kullanabilirsiniz.';area.appendChild(note);
+    }
+    el('viewBack').classList.remove('hide');
+  }catch(e){console.error('Belge görüntüleme hatası:',e);alert('Belge açılamadı: '+(e?.message||'Bilinmeyen hata'));}
+  finally{if(button){button.disabled=false;button.textContent='Görüntüle';}}
+}
 function closeView(){el('viewBack').classList.add('hide');el('viewBody').replaceChildren();if(selectedFile){URL.revokeObjectURL(selectedFile.url);selectedFile=null}}
 function downloadView(){if(!selectedFile)return;const a=document.createElement('a');a.href=selectedFile.url;a.download=selectedFile.name;a.click()}
 function logout(){stopLiveUpdates();session=null;sessionStorage.removeItem('4m-cloud-session');if(window.parent!==window){window.parent.postMessage({type:'4m-cari-logout'},location.origin)}else{location.replace(new URL('./',location.href).href)}}
