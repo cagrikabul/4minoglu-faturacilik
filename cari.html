@@ -122,7 +122,8 @@ function isCoalWork(r){return String(r.job||'').toLocaleUpperCase('tr-TR').repla
 function paidInvoiceDate(r){return r.paidAt||r.paymentBatch?.date||''}
 function renderCariPayments(){
  const paid=works.filter(r=>r.status==='paid');
- const total=paid.reduce((sum,r)=>sum+gross(r),0);
+ const totalNet=paid.reduce((sum,r)=>sum+(Number(r.amount)||0),0);
+ const totalGross=paid.reduce((sum,r)=>sum+gross(r),0);
  const groups=new Map();
  for(const invoice of paid){
   const raw=String(paidInvoiceDate(invoice)||'');
@@ -136,16 +137,18 @@ function renderCariPayments(){
   const label=day==='undated'?'Ödeme tarihi belirtilmemiş':date(day);
   return `<details class="payment-day"><summary class="payment-day-summary"><span class="payment-day-meta"><strong>${h(label)}</strong><small>${items.length} fatura ödendi · Ayrıntıları görmek için tıklayın</small></span><span class="payment-day-right"><b>${money(dayTotal)}</b><span class="payment-chevron" aria-hidden="true">⌄</span></span></summary><div class="payment-day-details"><div class="tablewrap"><table><thead><tr><th>Fatura Numarası</th><th>Yapılan İş</th><th>Ödenen Tutar (KDV Dahil)</th></tr></thead><tbody>${items.map(r=>`<tr><td><b>${h(r.invoiceNo||'—')}</b></td><td>${h(r.job||'—')}</td><td><b>${money(gross(r))}</b></td></tr>`).join('')}</tbody></table></div></div></details>`;
  }).join('');
- return `<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))"><div class="card stat"><small>Toplam Ödenen Bakiye</small><b>${money(total)}</b></div><div class="card stat"><small>Ödenen Fatura</small><b>${paid.length}</b></div><div class="card stat"><small>Ödeme Günü</small><b>${days.length}</b></div></div><section class="card"><h2 class="section-title">Ödeme Günleri</h2><p class="muted">Her tarihe dokunarak o gün ödenen faturaları ve tutarlarını görüntüleyebilirsiniz.</p>${paid.length?`<div class="payment-days">${blocks}</div>`:'<div class="empty">Henüz ödenmiş fatura bulunmuyor.</div>'}</section>`;
+ return `<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))"><div class="card stat"><small>Toplam Ödenen Bakiye (KDV Hariç)</small><b>${money(totalNet)}</b></div><div class="card stat"><small>Toplam Ödenen Bakiye (KDV Dahil)</small><b>${money(totalGross)}</b></div><div class="card stat"><small>Ödenen Fatura</small><b>${paid.length}</b></div><div class="card stat"><small>Ödeme Günü</small><b>${days.length}</b></div></div><section class="card"><h2 class="section-title">Ödeme Günleri</h2><p class="muted">Her tarihe dokunarak o gün ödenen faturaları ve tutarlarını görüntüleyebilirsiniz.</p>${paid.length?`<div class="payment-days">${blocks}</div>`:'<div class="empty">Henüz ödenmiş fatura bulunmuyor.</div>'}</section>`;
 }
 function render(){
  if(page==='dashboard'){
   // v48: Arşivde görünen ve ödenmemiş olan her kayıt Genel Bakış'ta da görünmelidir.
   // Tek veri kaynağı (works) kullanılır; durumlar ayrı gösterilerek karışıklık giderilir.
   const openWorks=works.filter(r=>String(r.status||'wait').trim().toLowerCase()!=='paid');
+  const totalNet=works.reduce((sum,r)=>sum+(Number(r.amount)||0),0);
+  const totalGross=works.reduce((sum,r)=>sum+(r.amount==null?0:gross(r)),0);
   const openNet=openWorks.reduce((sum,r)=>sum+(Number(r.amount)||0),0);
   const openGross=openWorks.reduce((sum,r)=>sum+(r.amount==null?0:gross(r)),0);
-  el('content').innerHTML=`<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><div class="card stat"><small>Toplam Ödenmemiş Fatura Sayısı</small><b>${openWorks.length}</b></div><div class="card stat"><small>Toplam Ödenmemiş Bakiye (KDV Hariç)</small><b>${money(openNet)}</b></div><div class="card stat"><small>Toplam Ödenmemiş Bakiye (KDV Dahil)</small><b>${money(openGross)}</b></div></div><section class="card"><div class="filter"><div><h2 class="section-title" style="margin-bottom:5px">Tüm Ödenmemiş Faturalar (${openWorks.length})</h2><p class="muted">Fatura Bekliyor + Sisteme Eklendi + İşlendi. Ödenenler yalnızca İş Kayıtları ve Ödemeler'de yer alır.</p></div><input class="input" id="dashboardSearch" placeholder="Fatura numarası, iş veya tarih ara..." oninput="filterDashboard()" aria-label="Ödenmemiş fatura ara"></div><div id="dashboardList">${table(openWorks)}</div></section>`;
+  el('content').innerHTML=`<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card stat"><small>Toplam Bakiye (KDV Hariç)</small><b>${money(totalNet)}</b></div><div class="card stat"><small>Toplam Bakiye (KDV Dahil)</small><b>${money(totalGross)}</b></div></div><div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><div class="card stat"><small>Toplam Ödenmemiş Fatura Sayısı</small><b>${openWorks.length}</b></div><div class="card stat"><small>Toplam Ödenmemiş Bakiye (KDV Hariç)</small><b>${money(openNet)}</b></div><div class="card stat"><small>Toplam Ödenmemiş Bakiye (KDV Dahil)</small><b>${money(openGross)}</b></div></div><section class="card"><div class="filter"><div><h2 class="section-title" style="margin-bottom:5px">Tüm Ödenmemiş Faturalar (${openWorks.length})</h2><p class="muted">Fatura Bekliyor + Sisteme Eklendi + İşlendi. Ödenenler yalnızca İş Kayıtları ve Ödemeler'de yer alır.</p></div><input class="input" id="dashboardSearch" placeholder="Fatura numarası, iş veya tarih ara..." oninput="filterDashboard()" aria-label="Ödenmemiş fatura ara"></div><div id="dashboardList">${table(openWorks)}</div></section>`;
  }else if(page==='records'){
   // İş Kayıtları tam arşivdir: paid dahil hiçbir durum filtrelenmez.
   el('content').innerHTML=`<section class="card"><div class="filter"><h2 class="section-title">Tüm İş Kayıtları (${works.length})</h2><input class="input" id="search" placeholder="İş, fatura numarası veya tarih ara..." oninput="filterWorks()"></div><p class="muted">Ödenmiş faturalar dahil tüm geçmiş kayıtlar burada görünür.</p><div id="workList">${table(works)}</div></section>`;
