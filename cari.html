@@ -138,7 +138,25 @@ function renderCariPayments(){
  }).join('');
  return `<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))"><div class="card stat"><small>Toplam Ödenen Bakiye</small><b>${money(total)}</b></div><div class="card stat"><small>Ödenen Fatura</small><b>${paid.length}</b></div><div class="card stat"><small>Ödeme Günü</small><b>${days.length}</b></div></div><section class="card"><h2 class="section-title">Ödeme Günleri</h2><p class="muted">Her tarihe dokunarak o gün ödenen faturaları ve tutarlarını görüntüleyebilirsiniz.</p>${paid.length?`<div class="payment-days">${blocks}</div>`:'<div class="empty">Henüz ödenmiş fatura bulunmuyor.</div>'}</section>`;
 }
-function render(){if(page==='dashboard'){const wait=works.filter(x=>!['added','processed','paid','done'].includes(x.status));el('content').innerHTML=`<div class="cards"><div class="card stat"><small>Toplam İş</small><b>${works.length}</b></div><div class="card stat"><small>Fatura Bekleyen</small><b>${wait.length}</b></div><div class="card stat"><small>İş Tutarı (KDV Hariç)</small><b>${money(works.reduce((s,r)=>s+(+r.amount||0),0))}</b></div><div class="card stat"><small>KDV Dahil Toplam</small><b>${money(works.reduce((s,r)=>s+(r.amount==null?0:gross(r)),0))}</b></div></div><section class="card"><h2 class="section-title">Son İşler</h2>${table(works.slice(0,10))}</section>`}else if(page==='records'){el('content').innerHTML=`<section class="card"><div class="filter"><h2 class="section-title">İş Kayıtları (${works.length})</h2><input class="input" id="search" placeholder="İş veya tarih ara..." oninput="filterWorks()"></div><div id="workList">${table(works)}</div></section>`}else if(page==='payments'){el('content').innerHTML=renderCariPayments()}else if(page==='coal'){const coal=works.filter(isCoalWork);el('content').innerHTML=`<section class="card"><h2 class="section-title">Kömür Nakliyesi (${coal.length})</h2>${table(coal)}</section>`}}
+function render(){
+ if(page==='dashboard'){
+  // Genel Bakış: durumundan bağımsız tüm ödenmemiş işler. Ödenmişler İş Kayıtları ve Ödemeler'de kalır.
+  const openWorks=works.filter(r=>r.status!=='paid');
+  const waiting=openWorks.filter(r=>!['added','processed','done'].includes(r.status));
+  const openNet=openWorks.reduce((sum,r)=>sum+(Number(r.amount)||0),0);
+  const openGross=openWorks.reduce((sum,r)=>sum+(r.amount==null?0:gross(r)),0);
+  el('content').innerHTML=`<div class="cards"><div class="card stat"><small>Ödenmemiş İş / Fatura</small><b>${openWorks.length}</b></div><div class="card stat"><small>Fatura Bekleyen</small><b>${waiting.length}</b></div><div class="card stat"><small>Ödenmemiş Tutar (KDV Hariç)</small><b>${money(openNet)}</b></div><div class="card stat"><small>Ödenmemiş Toplam (KDV Dahil)</small><b>${money(openGross)}</b></div></div><section class="card"><h2 class="section-title">Ödenmemiş İş ve Faturalar (${openWorks.length})</h2><p class="muted">Fatura Bekliyor, Fatura Sisteme Eklendi ve Fatura İşlendi durumundaki tüm kayıtlar burada görüntülenir. Ödenmiş faturalar İş Kayıtları ve Ödemeler bölümünde kalır.</p>${openWorks.length?table(openWorks):'<div class="empty">Ödenmemiş iş veya fatura bulunmuyor.</div>'}</section>`;
+ }else if(page==='records'){
+  // İş Kayıtları tam arşivdir: paid dahil hiçbir durum filtrelenmez.
+  el('content').innerHTML=`<section class="card"><div class="filter"><h2 class="section-title">Tüm İş Kayıtları (${works.length})</h2><input class="input" id="search" placeholder="İş, fatura numarası veya tarih ara..." oninput="filterWorks()"></div><p class="muted">Ödenmiş faturalar dahil tüm geçmiş kayıtlar burada görünür.</p><div id="workList">${table(works)}</div></section>`;
+ }else if(page==='payments'){
+  el('content').innerHTML=renderCariPayments();
+ }else if(page==='coal'){
+  const coal=works.filter(isCoalWork);
+  el('content').innerHTML=`<section class="card"><h2 class="section-title">Kömür Nakliyesi (${coal.length})</h2>${table(coal)}</section>`;
+ }
+}
+
 function openWorkDocuments(id,kind){
  if(!account?.can_documents)return;
  if(kind!=='waybill'&&kind!=='invoice')return;
