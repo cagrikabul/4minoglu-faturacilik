@@ -140,12 +140,19 @@ function renderCariPayments(){
 }
 function render(){
  if(page==='dashboard'){
-  // Genel Bakış: durumundan bağımsız tüm ödenmemiş işler. Ödenmişler İş Kayıtları ve Ödemeler'de kalır.
-  const openWorks=works.filter(r=>r.status!=='paid');
-  const waiting=openWorks.filter(r=>!['added','processed','done'].includes(r.status));
+  // v48: Arşivde görünen ve ödenmemiş olan her kayıt Genel Bakış'ta da görünmelidir.
+  // Tek veri kaynağı (works) kullanılır; durumlar ayrı gösterilerek karışıklık giderilir.
+  const openWorks=works.filter(r=>String(r.status||'wait').trim().toLowerCase()!=='paid');
+  const groupFor=r=>{
+   const s=String(r.status||'wait').trim().toLowerCase();
+   return s==='processed'?'processed':(['added','done'].includes(s)?'added':'wait');
+  };
+  const grouped={wait:[],added:[],processed:[]};
+  for(const r of openWorks)grouped[groupFor(r)].push(r);
   const openNet=openWorks.reduce((sum,r)=>sum+(Number(r.amount)||0),0);
   const openGross=openWorks.reduce((sum,r)=>sum+(r.amount==null?0:gross(r)),0);
-  el('content').innerHTML=`<div class="cards"><div class="card stat"><small>Ödenmemiş İş / Fatura</small><b>${openWorks.length}</b></div><div class="card stat"><small>Fatura Bekleyen</small><b>${waiting.length}</b></div><div class="card stat"><small>Ödenmemiş Tutar (KDV Hariç)</small><b>${money(openNet)}</b></div><div class="card stat"><small>Ödenmemiş Toplam (KDV Dahil)</small><b>${money(openGross)}</b></div></div><section class="card"><h2 class="section-title">Ödenmemiş İş ve Faturalar (${openWorks.length})</h2><p class="muted">Fatura Bekliyor, Fatura Sisteme Eklendi ve Fatura İşlendi durumundaki tüm kayıtlar burada görüntülenir. Ödenmiş faturalar İş Kayıtları ve Ödemeler bölümünde kalır.</p>${openWorks.length?table(openWorks):'<div class="empty">Ödenmemiş iş veya fatura bulunmuyor.</div>'}</section>`;
+  const groupBlock=(key,label)=>`<section class="card"><h2 class="section-title">${label} (${grouped[key].length})</h2>${grouped[key].length?table(grouped[key]):'<div class="empty">Bu durumda kayıt yok.</div>'}</section>`;
+  el('content').innerHTML=`<div class="cards"><div class="card stat"><small>Toplam Ödenmemiş</small><b>${openWorks.length}</b></div><div class="card stat"><small>Fatura Bekliyor</small><b>${grouped.wait.length}</b></div><div class="card stat"><small>Fatura Sisteme Eklendi</small><b>${grouped.added.length}</b></div><div class="card stat"><small>Fatura İşlendi</small><b>${grouped.processed.length}</b></div></div><div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))"><div class="card stat"><small>Ödenmemiş (KDV Hariç)</small><b>${money(openNet)}</b></div><div class="card stat"><small>Ödenmemiş (KDV Dahil)</small><b>${money(openGross)}</b></div></div><section class="card"><div class="filter"><div><h2 class="section-title" style="margin-bottom:5px">Tüm Ödenmemiş Faturalar (${openWorks.length})</h2><p class="muted">Fatura Bekliyor + Sisteme Eklendi + İşlendi. Ödenenler yalnızca İş Kayıtları ve Ödemeler'de yer alır.</p></div><input class="input" id="dashboardSearch" placeholder="Fatura numarası, iş veya tarih ara..." oninput="filterDashboard()" aria-label="Ödenmemiş fatura ara"></div><div id="dashboardList">${table(openWorks)}</div></section><div id="dashboardGroups">${groupBlock('wait','Fatura Bekliyor')}${groupBlock('added','Fatura Sisteme Eklendi')}${groupBlock('processed','Fatura İşlendi')}</div>`;
  }else if(page==='records'){
   // İş Kayıtları tam arşivdir: paid dahil hiçbir durum filtrelenmez.
   el('content').innerHTML=`<section class="card"><div class="filter"><h2 class="section-title">Tüm İş Kayıtları (${works.length})</h2><input class="input" id="search" placeholder="İş, fatura numarası veya tarih ara..." oninput="filterWorks()"></div><p class="muted">Ödenmiş faturalar dahil tüm geçmiş kayıtlar burada görünür.</p><div id="workList">${table(works)}</div></section>`;
@@ -178,6 +185,15 @@ function openWorkDocuments(id,kind){
 function closeWorkDocuments(){el('workDocsBack').classList.add('hide');}
 document.addEventListener('click',e=>{const btn=e.target.closest('[data-work-id][data-doc-kind]');if(btn)openWorkDocuments(btn.dataset.workId,btn.dataset.docKind);});
 
+function filterDashboard(){
+ const field=el('dashboardSearch'),list=el('dashboardList'),groups=el('dashboardGroups');
+ if(!field||!list)return;
+ const q=field.value.trim().toLocaleLowerCase('tr-TR');
+ const openWorks=works.filter(r=>String(r.status||'wait').trim().toLowerCase()!=='paid');
+ const found=openWorks.filter(r=>[r.invoiceNo,r.job,r.date,r.notes].some(v=>String(v||'').toLocaleLowerCase('tr-TR').includes(q)));
+ list.innerHTML=found.length?table(found):'<div class="empty">Bu aramayla eşleşen ödenmemiş fatura yok.</div>';
+ if(groups)groups.classList.toggle('hide',!!q);
+}
 function filterWorks(){const q=el('search').value.toLocaleLowerCase('tr-TR');el('workList').innerHTML=table(works.filter(r=>[r.job,r.date,r.invoiceNo].some(v=>String(v||'').toLocaleLowerCase('tr-TR').includes(q))))}
 async function openDocument(id){
   // v46: Dosya kaydını, kullanıcının RLS ile erişebildiği iş kaydından bul.
